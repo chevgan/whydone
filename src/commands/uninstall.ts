@@ -30,7 +30,7 @@ import pc from 'picocolors'
 import { JOURNAL_DIR } from '../lib/constants.js'
 import { listOtherLocalWorktrees, removeExcluded } from '../lib/git-exclude.js'
 import { readLockFile, deleteLockFile } from '../lib/lock-file.js'
-import { removeMarkerBlock } from '../lib/marker-block.js'
+import { INSTRUCTION_FILES, removeMarkerBlock } from '../lib/marker-block.js'
 import { hasStopHook, removeStopHook, LAUNCHER_BASENAME } from '../lib/settings-hooks.js'
 
 export default defineCommand({
@@ -245,7 +245,7 @@ export default defineCommand({
       // depends on the shared pattern.
       const siblings = listOtherLocalWorktrees(cwd)
       if (siblings.length === 0) {
-        await removeExcluded(cwd, [`${JOURNAL_DIR}/`, 'CLAUDE.md'])
+        await removeExcluded(cwd, [`${JOURNAL_DIR}/`, ...INSTRUCTION_FILES])
       } else if (!args.quiet) {
         process.stderr.write(
           'note: .git/info/exclude entries kept — local journal(s) in other worktree(s) still use them\n',

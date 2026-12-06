@@ -18,6 +18,8 @@ jobs:
       - run: npm run build
       - run: git ls-files --error-unmatch cli/whydone.mjs && git diff --exit-code -- cli   # vendored plugin CLI must be tracked AND rebuilt+committed together
         shell: bash
+      - run: git ls-files --error-unmatch codex/skills/log/SKILL.md codex/skills/recall/SKILL.md && git diff --exit-code -- codex   # Codex skills are generated from templates/skills and committed
+        shell: bash
       - run: npm test
       - run: node scripts/check-versions.mjs
       - run: node dist/cli.js validate .whydone   # dogfood journal stays schema-clean

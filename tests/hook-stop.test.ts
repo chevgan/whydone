@@ -543,3 +543,63 @@ describe('whydone hook stop — entirely-untracked journal (real git repo)', () 
     }
   })
 })
+
+describe('decideStop — host wording (Claude Code vs Codex)', () => {
+  const blocking = () => gitFacts({ listCommitsSince: () => ['aaa1111'] })
+
+  it('no host ⇒ Claude wording, identical to host "claude"', () => {
+    const plain = decideStop(input(), ctx({ git: blocking() }))
+    const claude = decideStop(input(), ctx({ git: blocking(), host: 'claude' }))
+    expect(plain).toEqual(claude)
+    if (!plain.block) throw new Error('expected a block')
+    expect(plain.reason).toContain('Invoke the "log" skill now (Skill tool).')
+  })
+
+  it('host "codex" ⇒ names the whydone log skill, never the Claude Skill tool', () => {
+    for (const mode of ['ask', 'auto'] as const) {
+      const decision = decideStop(input(), ctx({ mode, git: blocking(), host: 'codex' }))
+      if (!decision.block) throw new Error('expected a block')
+      expect(decision.reason.startsWith(NUDGE_PREFIX)).toBe(true)
+      expect(decision.reason).toContain('Use the whydone "log" skill now.')
+      expect(decision.reason).not.toContain('Skill tool')
+    }
+  })
+})
+
+describe('whydone hook stop --host codex (real git repo, Codex stdin)', () => {
+  it('reads the project from stdin cwd when CLAUDE_PROJECT_DIR is unset', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'whydone-hook-codex-'))
+    try {
+      const git = (...args: string[]) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
+      git('init', '-q')
+      git('config', 'user.email', 'test@test.invalid')
+      git('config', 'user.name', 'test')
+      mkdirSync(path.join(dir, '.whydone'), { recursive: true })
+      writeFileSync(
+        path.join(dir, '.whydone', 'config.json'),
+        JSON.stringify({ configVersion: 1, mode: 'ask' }),
+        'utf8',
+      )
+      writeFileSync(path.join(dir, '.whydone', '20260716-test-entry.md'), '# entry\n', 'utf8')
+      git('add', '.')
+      git('commit', '-q', '-m', 'journal')
+      writeFileSync(path.join(dir, 'work.txt'), 'work\n', 'utf8')
+
+      const env: NodeJS.ProcessEnv = { ...process.env }
+      delete env.CLAUDE_PROJECT_DIR
+      const r = spawnSync(process.execPath, [CLI_JS, 'hook', 'stop', '--host', 'codex'], {
+        cwd: tmpdir(), // the hook process runs elsewhere; stdin cwd names the project
+        env,
+        input: JSON.stringify({ session_id: 'codex-1', stop_hook_active: false, cwd: dir, hook_event_name: 'Stop' }),
+        encoding: 'utf8',
+        timeout: 15000,
+      })
+      expect(r.status).toBe(0)
+      const out = JSON.parse(r.stdout)
+      expect(out.decision).toBe('block')
+      expect(out.reason).toContain('Use the whydone "log" skill now.')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

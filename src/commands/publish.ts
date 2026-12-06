@@ -16,7 +16,13 @@ import pc from 'picocolors'
 import { JOURNAL_DIR } from '../lib/constants.js'
 import { readConfig, readConfigIfValid, writeConfigMode, CONFIG_BASENAME } from '../lib/config.js'
 import { listOtherLocalWorktrees, removeExcluded } from '../lib/git-exclude.js'
-import { patchClaudeMd } from '../lib/marker-block.js'
+import {
+  INSTRUCTION_FILES,
+  hasMarkerBlock,
+  hostForInstructionFile,
+  patchClaudeMd,
+  type InstructionFile,
+} from '../lib/marker-block.js'
 import { toPosixPath } from '../lib/lock-file.js'
 
 export default defineCommand({
@@ -63,17 +69,32 @@ export default defineCommand({
       return
     }
 
+    // Refresh the block wherever whydone already put one (CLAUDE.md for
+    // Claude Code, AGENTS.md for Codex, or both in a mixed team); a journal
+    // with no block anywhere gets the CLAUDE.md one, as before.
+    const withBlock: InstructionFile[] = []
+    for (const file of INSTRUCTION_FILES) {
+      if (await hasMarkerBlock(path.resolve(cwd, file))) withBlock.push(file)
+    }
+    const blockFiles: InstructionFile[] = withBlock.length > 0 ? withBlock : ['CLAUDE.md']
+
     if (args['dry-run']) {
       process.stdout.write(bold('whydone publish dry-run plan:\n'))
-      process.stdout.write(dim(`  [update] .git/info/exclude  (- ${JOURNAL_DIR}/, - CLAUDE.md)\n`))
-      process.stdout.write(dim('  [create/update] CLAUDE.md  (marker block ensured)\n'))
+      process.stdout.write(
+        dim(`  [update] .git/info/exclude  (- ${JOURNAL_DIR}/, ${INSTRUCTION_FILES.map((f) => `- ${f}`).join(', ')})\n`),
+      )
+      for (const file of blockFiles) {
+        process.stdout.write(dim(`  [create/update] ${file}  (marker block ensured)\n`))
+      }
       process.stdout.write(dim(`  [update] ${JOURNAL_DIR}/config.json  (storage: committed)\n`))
       return
     }
 
-    await removeExcluded(cwd, [`${JOURNAL_DIR}/`, 'CLAUDE.md'])
+    await removeExcluded(cwd, [`${JOURNAL_DIR}/`, ...INSTRUCTION_FILES])
     const indexPath = toPosixPath(path.relative(cwd, path.join(journalDir, 'INDEX.md')))
-    await patchClaudeMd(path.resolve(cwd, 'CLAUDE.md'), indexPath, 'project')
+    for (const file of blockFiles) {
+      await patchClaudeMd(path.resolve(cwd, file), indexPath, 'project', hostForInstructionFile(file))
+    }
     const configWasInvalid =
       existsSync(path.join(journalDir, CONFIG_BASENAME)) &&
       (await readConfigIfValid(journalDir)) === null
@@ -87,9 +108,9 @@ export default defineCommand({
       process.stdout.write(
         bold('whydone publish') +
           ' complete — the journal is COMMITTED-storage now\n' +
-          `  ${JOURNAL_DIR}/ and CLAUDE.md are visible to git again.\n` +
+          `  ${JOURNAL_DIR}/ and ${blockFiles.join(' and ')} are visible to git again.\n` +
           '  Ship it to the team:\n' +
-          `    git add ${JOURNAL_DIR} CLAUDE.md && git commit -m "chore: publish whydone journal"\n`,
+          `    git add ${JOURNAL_DIR} ${blockFiles.join(' ')} && git commit -m "chore: publish whydone journal"\n`,
       )
     }
   },

@@ -14,13 +14,34 @@ export const MARKER_END = '<!-- whydone:end -->'
 export type MarkerScope = 'project' | 'global'
 
 /**
+ * Which agent the block is written for. Claude Code reads CLAUDE.md and
+ * knows the skills as /log and /recall; Codex (and other AGENTS.md readers)
+ * reads AGENTS.md and knows them as the whydone log and recall skills.
+ */
+export type MarkerHost = 'claude' | 'codex'
+
+/** The agent instructions files whydone may put its block into. */
+export const INSTRUCTION_FILES = ['CLAUDE.md', 'AGENTS.md'] as const
+export type InstructionFile = (typeof INSTRUCTION_FILES)[number]
+
+/** The instructions file each host reads. */
+export function instructionFileFor(host: MarkerHost): InstructionFile {
+  return host === 'codex' ? 'AGENTS.md' : 'CLAUDE.md'
+}
+
+/** The host whose wording belongs in a given instructions file. */
+export function hostForInstructionFile(file: InstructionFile): MarkerHost {
+  return file === 'AGENTS.md' ? 'codex' : 'claude'
+}
+
+/**
  * Build the whydone marker block as lines, markers included.
  *
  * The block is mode-neutral by design (06-DESIGN §6.5): the journal mode
  * lives in `.whydone/config.json` and can change on a mere git pull, so the
  * block routes writes through /log and lets the skill read the mode itself.
  */
-function buildBlockLines(indexPath: string, scope: MarkerScope): string[] {
+function buildBlockLines(indexPath: string, scope: MarkerScope, host: MarkerHost): string[] {
   const firstSentence =
     scope === 'global'
       ? `Projects may keep a work journal in a repo-level \`.whydone/\` directory. If present, read \`${indexPath}\` for an overview; do not bulk-read entry files.`
@@ -30,8 +51,12 @@ function buildBlockLines(indexPath: string, scope: MarkerScope): string[] {
     '## whydone — work journal',
     '',
     firstSentence,
-    'Before starting work on a topic, load relevant past entries with `/recall` (or `/whydone:recall` if installed as a plugin).',
-    'Entries are written only through the `/log` skill, per the journal mode in `.whydone/config.json` (ask / auto / manual — the skill reads it itself). Never create or edit `.whydone/` entry files by any other means.',
+    host === 'codex'
+      ? 'Before starting work on a topic, load relevant past entries with the whydone `recall` skill.'
+      : 'Before starting work on a topic, load relevant past entries with `/recall` (or `/whydone:recall` if installed as a plugin).',
+    host === 'codex'
+      ? 'Entries are written only through the whydone `log` skill, per the journal mode in `.whydone/config.json` (ask / auto / manual — the skill reads it itself). Never create or edit `.whydone/` entry files by any other means.'
+      : 'Entries are written only through the `/log` skill, per the journal mode in `.whydone/config.json` (ask / auto / manual — the skill reads it itself). Never create or edit `.whydone/` entry files by any other means.',
     MARKER_END,
   ]
 }
@@ -89,7 +114,8 @@ async function readIfExists(filePath: string): Promise<string | null> {
 }
 
 /**
- * Insert or update the whydone marker block in CLAUDE.md.
+ * Insert or update the whydone marker block in CLAUDE.md (or, for Codex,
+ * AGENTS.md: the file path decides, `host` only picks the skill wording).
  *
  * - Reads the file (treats ENOENT as an empty file)
  * - If a block is located: replaces it in place (idempotent update)
@@ -103,13 +129,14 @@ export async function patchClaudeMd(
   claudeMdPath: string,
   indexPath: string,
   scope: MarkerScope = 'project',
+  host: MarkerHost = 'claude',
 ): Promise<void> {
   const existing = (await readIfExists(claudeMdPath)) ?? ''
   const eol = detectEol(existing)
   const cr = eol === '\r\n' ? '\r' : ''
   // split('\n') keeps each line's own '\r' — existing lines round-trip byte-exact.
   const lines = existing.split('\n')
-  const blockLines = buildBlockLines(indexPath, scope)
+  const blockLines = buildBlockLines(indexPath, scope, host)
   const block = locateBlock(lines)
 
   let result: string
@@ -124,6 +151,12 @@ export async function patchClaudeMd(
   }
 
   await writeFile(claudeMdPath, result, 'utf-8')
+}
+
+/** True when the file exists and carries a whole whydone marker block. */
+export async function hasMarkerBlock(filePath: string): Promise<boolean> {
+  const existing = await readIfExists(filePath)
+  return existing !== null && locateBlock(existing.split('\n')) !== null
 }
 
 /**

@@ -18,8 +18,14 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SCRIPT = path.resolve(__dirname, '..', 'scripts', 'check-versions.mjs')
 
-async function writeFixtures(dir: string, pkgVersion: string, pluginVersion: string): Promise<void> {
+async function writeFixtures(
+  dir: string,
+  pkgVersion: string,
+  pluginVersion: string,
+  codexVersion: string = pluginVersion,
+): Promise<void> {
   await mkdir(path.join(dir, '.claude-plugin'), { recursive: true })
+  await mkdir(path.join(dir, '.codex-plugin'), { recursive: true })
   await writeFile(
     path.join(dir, 'package.json'),
     JSON.stringify({ name: 'fixture', version: pkgVersion }, null, 2),
@@ -28,6 +34,11 @@ async function writeFixtures(dir: string, pkgVersion: string, pluginVersion: str
   await writeFile(
     path.join(dir, '.claude-plugin', 'plugin.json'),
     JSON.stringify({ name: 'fixture', version: pluginVersion }, null, 2),
+    'utf-8',
+  )
+  await writeFile(
+    path.join(dir, '.codex-plugin', 'plugin.json'),
+    JSON.stringify({ name: 'fixture', version: codexVersion }, null, 2),
     'utf-8',
   )
 }
@@ -62,6 +73,14 @@ describe('scripts/check-versions.mjs (cwd-relative prepack guard)', () => {
     expect(r.stderr).toContain('version mismatch')
     expect(r.stderr).toContain('package.json=0.2.0')
     expect(r.stderr).toContain('.claude-plugin/plugin.json=0.1.0')
+  })
+
+  it('mismatching Codex manifest ⇒ exit 1 + message naming .codex-plugin/plugin.json', async () => {
+    await writeFixtures(dir, '0.2.0', '0.2.0', '0.1.0')
+    const r = runScript(dir)
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('.codex-plugin/plugin.json=0.1.0')
+    expect(r.stderr).not.toContain('.claude-plugin/plugin.json=')
   })
 
   it('resolves against cwd, not the script location (§9.5 contract)', async () => {

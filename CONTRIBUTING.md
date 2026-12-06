@@ -16,7 +16,7 @@ Node >= 20.19. ESM only.
 
 - **SCHEMA.md is law** for the entry format. Tooling matches its headings and frontmatter verbatim.
 - **Entries are immutable tombstones.** Never edit an existing `.whydone/*.md` entry; revisions are new entries with `supersedes:`.
-- **Skills live only in `templates/skills/`.** The CLI copies them and the plugin serves them from there — never edit an installed copy.
+- **Skills live only in `templates/skills/`.** The CLI copies them and the plugin serves them from there — never edit an installed copy. `codex/skills/` is generated from them by `npm run build` for the Codex plugin; commit it together with your template change (CI fails on drift). If the build stops with "Claude-only text left after conversion", add a rule to `scripts/build-codex-skills.mjs`.
 - **Read paths are lenient, `validate` alone is strict.** `recall` and `index` must never crash on a malformed entry.
 - **The CLI is deterministic.** No LLM calls, no network, no embeddings. Ranking is pure code (`src/lib/rank-entries.ts`).
 
@@ -35,4 +35,4 @@ Finish a change, then `/log` it. PRs that change behavior should carry a journal
 
 ## Releasing
 
-Bump `package.json` and `.claude-plugin/plugin.json` **together** — `scripts/check-versions.mjs` runs in prepack and CI and fails the build on a mismatch.
+Bump `package.json`, `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` **together** — `scripts/check-versions.mjs` runs in prepack and CI and fails the build on a mismatch.

@@ -39,11 +39,30 @@ export function buildSummary(commitCount: number, dirtyCount: number): string {
   return `${commitCount} unlogged commit(s) and ${dirtyCount} changed file(s) since the last journal entry`
 }
 
+/**
+ * Which agent runs the hook. The plugin hook passes `--host codex` from
+ * codex/hooks.json; everything else (Claude Code plugin hook, init-written
+ * launcher) is `claude`. Only the one sentence that names how to start the
+ * skill differs — Codex has no Skill tool.
+ */
+export type HookHost = 'claude' | 'codex'
+
+export function isHookHost(value: unknown): value is HookHost {
+  return value === 'claude' || value === 'codex'
+}
+
+/** The sentence that tells the agent to start the log skill, per host. */
+function invokeLine(host: HookHost): string {
+  return host === 'codex'
+    ? 'Use the whydone "log" skill now.'
+    : 'Invoke the "log" skill now (Skill tool).'
+}
+
 /** REASON_ASK (§3.7, exact). */
-export function buildReasonAsk(summary: string): string {
+export function buildReasonAsk(summary: string, host: HookHost = 'claude'): string {
   return (
     `${NUDGE_PREFIX} — ${summary}. Journal mode is "ask".\n` +
-    'Invoke the "log" skill now (Skill tool). Follow it exactly: draft the entry, show the user\n' +
+    `${invokeLine(host)} Follow it exactly: draft the entry, show the user\n` +
     "the byte-exact preview, and ask the standard confirm question in the user's language —\n" +
     'never write without their explicit confirmation. If the user declines, accept that and do\n' +
     'not offer again this session. If the remaining work is trivial or purely conversational,\n' +
@@ -52,10 +71,10 @@ export function buildReasonAsk(summary: string): string {
 }
 
 /** REASON_AUTO (§3.7, exact). */
-export function buildReasonAuto(summary: string): string {
+export function buildReasonAuto(summary: string, host: HookHost = 'claude'): string {
   return (
     `${NUDGE_PREFIX} — ${summary}. Journal mode is "auto" (user-configured in\n` +
-    '.whydone/config.json). Invoke the "log" skill now (Skill tool). Auto mode per the skill\'s\n' +
+    `.whydone/config.json). ${invokeLine(host)} Auto mode per the skill's\n` +
     'STEP 7: write the entry and update the index SILENTLY — no preview, no confirmation, no\n' +
     'report, and no closing remark about the journal. It never asks: if this session already\n' +
     'wrote an entry and it is still uncommitted, rewrite that same file; if nothing new happened,\n' +
@@ -116,6 +135,8 @@ export interface StopContext {
   git: GitFacts | null
   state: HookState | null
   now: Date
+  /** Agent running the hook; absent ⇒ claude. */
+  host?: HookHost
 }
 
 export type StopDecision =
@@ -183,7 +204,8 @@ export function decideStop(input: StopHookInput, ctx: StopContext): StopDecision
 
   // 10. Nudge.
   const summary = buildSummary(commits.length, dirty.length)
-  const reason = ctx.mode === 'auto' ? buildReasonAuto(summary) : buildReasonAsk(summary)
+  const host = ctx.host ?? 'claude'
+  const reason = ctx.mode === 'auto' ? buildReasonAuto(summary, host) : buildReasonAsk(summary, host)
   return {
     block: true,
     reason,
@@ -413,7 +435,7 @@ function readStdin(timeoutMs: number): Promise<string> {
   })
 }
 
-async function runStop(): Promise<void> {
+async function runStop(host: HookHost): Promise<void> {
   // 1. Read stdin fully; empty/invalid ⇒ silent allow.
   const raw = await readStdin(STDIN_TIMEOUT_MS)
   if (raw.trim() === '') return
@@ -432,7 +454,9 @@ async function runStop(): Promise<void> {
   }
 
   // 3. Resolve project dir (launcher already spawned us with cwd=projectDir).
-  const projectDir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd()
+  // Codex sets no CLAUDE_PROJECT_DIR; its hook stdin carries the session cwd.
+  const codexCwd = host === 'codex' && typeof obj.cwd === 'string' && obj.cwd !== '' ? obj.cwd : undefined
+  const projectDir = process.env.CLAUDE_PROJECT_DIR ?? codexCwd ?? process.cwd()
   const journalDir = path.join(projectDir, JOURNAL_DIR)
 
   // 4. Journal check — makes a global hook safe in every repo.
@@ -450,6 +474,7 @@ async function runStop(): Promise<void> {
     git: gatherGitFacts(projectDir),
     state: readStateFile(projectDir),
     now: new Date(),
+    host,
   }
 
   const decision = decideStop(input, ctx)
@@ -462,11 +487,18 @@ async function runStop(): Promise<void> {
 export default defineCommand({
   meta: {
     name: 'stop',
-    description: 'Internal: Claude Code Stop-hook handler (reads hook JSON on stdin)',
+    description: 'Internal: Stop-hook handler for Claude Code and Codex (reads hook JSON on stdin)',
   },
-  async run() {
+  args: {
+    host: {
+      type: 'string',
+      description: 'Agent running the hook: claude (default) or codex',
+    },
+  },
+  async run({ args }) {
     try {
-      await runStop()
+      // Unknown values fall back to claude — the hook never fails on its flags.
+      await runStop(isHookHost(args.host) ? args.host : 'claude')
     } catch (err) {
       if (process.env.WHYDONE_HOOK_DEBUG === '1') {
         try {

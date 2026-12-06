@@ -656,6 +656,14 @@ async function copySkills(templatesDir, targetDir, opts) {
 var init_copy_skills = __esmMin((() => {}));
 //#endregion
 //#region src/lib/marker-block.ts
+/** The instructions file each host reads. */
+function instructionFileFor(host) {
+	return host === "codex" ? "AGENTS.md" : "CLAUDE.md";
+}
+/** The host whose wording belongs in a given instructions file. */
+function hostForInstructionFile(file) {
+	return file === "AGENTS.md" ? "codex" : "claude";
+}
 /**
 * Build the whydone marker block as lines, markers included.
 *
@@ -663,14 +671,14 @@ var init_copy_skills = __esmMin((() => {}));
 * lives in `.whydone/config.json` and can change on a mere git pull, so the
 * block routes writes through /log and lets the skill read the mode itself.
 */
-function buildBlockLines(indexPath, scope) {
+function buildBlockLines(indexPath, scope, host) {
 	return [
 		MARKER_START,
 		"## whydone — work journal",
 		"",
 		scope === "global" ? `Projects may keep a work journal in a repo-level \`.whydone/\` directory. If present, read \`${indexPath}\` for an overview; do not bulk-read entry files.` : `This project keeps a decision log in \`.whydone/\`. For an overview read \`${indexPath}\`; do not bulk-read entry files.`,
-		"Before starting work on a topic, load relevant past entries with `/recall` (or `/whydone:recall` if installed as a plugin).",
-		"Entries are written only through the `/log` skill, per the journal mode in `.whydone/config.json` (ask / auto / manual — the skill reads it itself). Never create or edit `.whydone/` entry files by any other means.",
+		host === "codex" ? "Before starting work on a topic, load relevant past entries with the whydone `recall` skill." : "Before starting work on a topic, load relevant past entries with `/recall` (or `/whydone:recall` if installed as a plugin).",
+		host === "codex" ? "Entries are written only through the whydone `log` skill, per the journal mode in `.whydone/config.json` (ask / auto / manual — the skill reads it itself). Never create or edit `.whydone/` entry files by any other means." : "Entries are written only through the `/log` skill, per the journal mode in `.whydone/config.json` (ask / auto / manual — the skill reads it itself). Never create or edit `.whydone/` entry files by any other means.",
 		MARKER_END
 	];
 }
@@ -721,7 +729,8 @@ async function readIfExists(filePath) {
 	}
 }
 /**
-* Insert or update the whydone marker block in CLAUDE.md.
+* Insert or update the whydone marker block in CLAUDE.md (or, for Codex,
+* AGENTS.md: the file path decides, `host` only picks the skill wording).
 *
 * - Reads the file (treats ENOENT as an empty file)
 * - If a block is located: replaces it in place (idempotent update)
@@ -731,12 +740,12 @@ async function readIfExists(filePath) {
 *
 * T-02-05 mitigation: idempotent — locate before deciding insert vs. replace.
 */
-async function patchClaudeMd(claudeMdPath, indexPath, scope = "project") {
+async function patchClaudeMd(claudeMdPath, indexPath, scope = "project", host = "claude") {
 	const existing = await readIfExists(claudeMdPath) ?? "";
 	const eol = detectEol(existing);
 	const cr = eol === "\r\n" ? "\r" : "";
 	const lines = existing.split("\n");
-	const blockLines = buildBlockLines(indexPath, scope);
+	const blockLines = buildBlockLines(indexPath, scope, host);
 	const block = locateBlock$1(lines);
 	let result;
 	if (block !== null) {
@@ -752,6 +761,11 @@ async function patchClaudeMd(claudeMdPath, indexPath, scope = "project") {
 		result = (head ? head + eol + eol : "") + blockLines.join(eol) + eol;
 	}
 	await writeFile(claudeMdPath, result, "utf-8");
+}
+/** True when the file exists and carries a whole whydone marker block. */
+async function hasMarkerBlock(filePath) {
+	const existing = await readIfExists(filePath);
+	return existing !== null && locateBlock$1(existing.split("\n")) !== null;
 }
 /**
 * Remove the whydone marker block from CLAUDE.md.
@@ -775,10 +789,11 @@ async function removeMarkerBlock(claudeMdPath) {
 	else result = before + eol + eol + after;
 	await writeFile(claudeMdPath, result, "utf-8");
 }
-var MARKER_START, MARKER_END;
+var MARKER_START, MARKER_END, INSTRUCTION_FILES;
 var init_marker_block = __esmMin((() => {
 	MARKER_START = "<!-- whydone:start -->";
 	MARKER_END = "<!-- whydone:end -->";
+	INSTRUCTION_FILES = ["CLAUDE.md", "AGENTS.md"];
 }));
 //#endregion
 //#region src/lib/lock-file.ts
@@ -9423,8 +9438,12 @@ var init_init = __esmMin((() => {
 			},
 			"journal-only": {
 				type: "boolean",
-				description: "Scaffold only .whydone/ and the CLAUDE.md marker — no skills, no lock-file, no hook (plugin channel provides those)",
+				description: "Scaffold only .whydone/ and the CLAUDE.md (or, with --agent codex, AGENTS.md) marker — no skills, no lock-file, no hook (plugin channel provides those)",
 				default: false
+			},
+			agent: {
+				type: "string",
+				description: "With --journal-only: the agent the project uses — claude (default, marker block in CLAUDE.md) or codex (AGENTS.md)"
 			},
 			local: {
 				type: "boolean",
@@ -9479,6 +9498,17 @@ var init_init = __esmMin((() => {
 				return;
 			}
 			const languageSuffix = args.language !== void 0 ? `, language: ${args.language}` : "";
+			if (args.agent !== void 0 && args.agent !== "claude" && args.agent !== "codex") {
+				process.stderr.write("error: --agent must be claude or codex\n");
+				process.exit(1);
+				return;
+			}
+			if (args.agent === "codex" && !args["journal-only"]) {
+				process.stderr.write("error: --agent codex works only with --journal-only (the Codex plugin ships the skills and the hook)\n");
+				process.exit(1);
+				return;
+			}
+			const agent = args.agent === "codex" ? "codex" : "claude";
 			const cwd = process.cwd();
 			const scope = args.global ? "global" : "project";
 			const targetBase = args.global ? path.join(homedir(), ".claude") : path.resolve(cwd, ".claude");
@@ -9511,12 +9541,13 @@ var init_init = __esmMin((() => {
 				}
 				const jlExisting = await readConfigIfValid(journalDir);
 				const jlConfigInvalid = existsSync(configPath) && jlExisting === null;
+				const jlFile = instructionFileFor(agent);
 				const jlMode = args.mode !== void 0 && isWhydoneMode(args.mode) ? args.mode : jlExisting?.mode ?? "ask";
 				if (args["dry-run"]) {
 					process.stdout.write(bold("whydone init --journal-only dry-run plan:\n"));
 					process.stdout.write(green("  [create]") + " " + dim(path.relative(cwd, journalDir) + "/\n"));
 					process.stdout.write(green("  [create]") + " " + dim(indexPath + " (seed, skipped if present)\n"));
-					process.stdout.write(green("  [create/update]") + " " + dim("CLAUDE.md (marker block)\n"));
+					process.stdout.write(green("  [create/update]") + " " + dim(`${jlFile} (marker block)\n`));
 					process.stdout.write(green("  [create]") + " " + dim(`${JOURNAL_DIR}/config.json (mode: ${jlMode}${languageSuffix})\n`));
 					process.stdout.write(green("  [create]") + " " + dim(`${JOURNAL_DIR}/.cache/.gitignore\n`));
 					if (args.local) process.stdout.write(green("  [update]") + " " + dim(`.git/info/exclude (hide ${JOURNAL_DIR}/, storage: local)\n`));
@@ -9532,7 +9563,7 @@ var init_init = __esmMin((() => {
 				} catch (err) {
 					if (err.code !== "EEXIST") throw err;
 				}
-				await patchClaudeMd(claudeMdPath, indexPath, "project");
+				await patchClaudeMd(path.resolve(cwd, jlFile), indexPath, "project", agent);
 				if (!existsSync(configPath) || jlConfigInvalid || args.mode !== void 0 || args.local || args.language !== void 0) {
 					await writeConfigMode(journalDir, jlMode, args.local ? "local" : void 0, args.language);
 					if (jlConfigInvalid) process.stderr.write(yellow("warn") + `: ${JOURNAL_DIR}/config.json was invalid — rewritten with mode ${jlMode}\n`);
@@ -9542,12 +9573,12 @@ var init_init = __esmMin((() => {
 				let jlClaudeMdVisible = false;
 				if (args.local) {
 					const toExclude = [`${JOURNAL_DIR}/`];
-					const claudeMdTracked = isTracked(cwd, "CLAUDE.md");
-					if (!claudeMdTracked) toExclude.push("CLAUDE.md");
+					const claudeMdTracked = isTracked(cwd, jlFile);
+					if (!claudeMdTracked) toExclude.push(jlFile);
 					const wrote = await ensureExcluded(cwd, toExclude);
 					jlNoGit = !wrote;
 					jlClaudeMdVisible = wrote && claudeMdTracked;
-					if (jlClaudeMdVisible) process.stderr.write(yellow("warn") + ": CLAUDE.md is tracked by git — the whydone marker block in it shows up in git status.\n      Do not commit that change (`git restore CLAUDE.md` removes it; `whydone hide`/`publish` manage it).\n");
+					if (jlClaudeMdVisible) process.stderr.write(yellow("warn") + `: ${jlFile} is tracked by git — the whydone marker block in it shows up in git status.\n      Do not commit that change (\`git restore ${jlFile}\` removes it; \`whydone hide\`/\`publish\` manage it).\n`);
 				}
 				await mkdir(path.join(journalDir, ".cache"), { recursive: true });
 				try {
@@ -9563,9 +9594,12 @@ var init_init = __esmMin((() => {
 					const jlModeLine = jlLocal ? MODE_LINE_LOCAL[jlMode] : MODE_LINE[jlMode];
 					const jlLanguage = args.language ?? jlExisting?.language;
 					const jlLanguageLine = jlLanguage !== void 0 ? `  Language:     ${jlLanguage} (entry prose; .whydone/config.json)\n` : "";
-					const tail = jlLocal ? jlNoGit ? "  Storage:      local (no git repo here — nothing was excluded; the journal is machine-only)\n" : "  Storage:      LOCAL-ONLY — hidden via .git/info/exclude, never committed, no backup.\n                Make it a committed team journal later: whydone publish\n" : "  Commit the shared parts: git add " + JOURNAL_DIR + " CLAUDE.md\n";
+					const tail = jlLocal ? jlNoGit ? "  Storage:      local (no git repo here — nothing was excluded; the journal is machine-only)\n" : "  Storage:      LOCAL-ONLY — hidden via .git/info/exclude, never committed, no backup.\n                Make it a committed team journal later: whydone publish\n" : `  Commit the shared parts: git add ${JOURNAL_DIR} ${jlFile}\n`;
 					process.stdout.write(bold("whydone init --journal-only") + ` complete
-  Journal dir:  ${dim(path.relative(cwd, journalDir) + "/")}\n  Mode:         ${jlModeLine}\n` + jlLanguageLine + "  CLAUDE.md:    marker block added/refreshed\n  Skipped:      skills, lock-file, Stop hook — the plugin ships them;\n                on the npm channel run `npx whydone init` for the full setup\n\n" + tail);
+  Journal dir:  ${dim(path.relative(cwd, journalDir) + "/")}\n  Mode:         ${jlModeLine}\n` + jlLanguageLine + `  ${jlFile}:    marker block added/refreshed\n  Skipped:      skills, lock-file, Stop hook — the plugin ships them;
+                on the npm channel run \`npx whydone init\` for the full setup
+
+` + tail);
 				}
 				return;
 			}
@@ -10715,7 +10749,7 @@ var init_uninstall = __esmMin((() => {
 					recursive: true,
 					force: true
 				});
-				if (listOtherLocalWorktrees(cwd).length === 0) await removeExcluded(cwd, [`${JOURNAL_DIR}/`, "CLAUDE.md"]);
+				if (listOtherLocalWorktrees(cwd).length === 0) await removeExcluded(cwd, [`${JOURNAL_DIR}/`, ...INSTRUCTION_FILES]);
 				else if (!args.quiet) process.stderr.write("note: .git/info/exclude entries kept — local journal(s) in other worktree(s) still use them\n");
 			}
 			if (!args.quiet) process.stdout.write(bold("whydone uninstall") + ` complete
@@ -10733,6 +10767,7 @@ var init_hide = __esmMin((() => {
 	init_constants();
 	init_config();
 	init_git_exclude();
+	init_marker_block();
 	hide_default = defineCommand({
 		meta: {
 			name: "hide",
@@ -10776,9 +10811,11 @@ var init_hide = __esmMin((() => {
 				process.exit(1);
 				return;
 			}
-			const claudeMdTracked = !noGit && isTracked(cwd, "CLAUDE.md");
+			const instructionFiles = ["CLAUDE.md"];
+			if (await hasMarkerBlock(path.resolve(cwd, "AGENTS.md"))) instructionFiles.push("AGENTS.md");
+			const trackedFiles = noGit ? [] : instructionFiles.filter((f) => isTracked(cwd, f));
 			const toExclude = [`${JOURNAL_DIR}/`];
-			if (!noGit && !claudeMdTracked) toExclude.push("CLAUDE.md");
+			if (!noGit) toExclude.push(...instructionFiles.filter((f) => !trackedFiles.includes(f)));
 			if (args["dry-run"]) {
 				process.stdout.write(bold("whydone hide dry-run plan:\n"));
 				if (noGit) process.stdout.write(dim("  no git repo — only config.json gets storage: local\n"));
@@ -10791,7 +10828,7 @@ var init_hide = __esmMin((() => {
 			const { mode } = await readConfig(journalDir);
 			await writeConfigMode(journalDir, mode, "local");
 			if (configWasInvalid) process.stderr.write(yellow("warn") + `: ${JOURNAL_DIR}/config.json was invalid — rewritten with mode ${mode}\n`);
-			if (claudeMdTracked) process.stderr.write(yellow("warn") + ": CLAUDE.md is tracked by git — the whydone marker block in it shows up in git status.\n      Do not commit that change (`git restore CLAUDE.md` removes it).\n");
+			for (const file of trackedFiles) process.stderr.write(yellow("warn") + `: ${file} is tracked by git — the whydone marker block in it shows up in git status.\n      Do not commit that change (\`git restore ${file}\` removes it).\n`);
 			if (!args.quiet) process.stdout.write(bold("whydone hide") + " complete — the journal is LOCAL-ONLY now\n" + (noGit ? "  No git repo here: nothing to exclude; storage: local recorded.\n" : `  ${JOURNAL_DIR}/ is hidden via .git/info/exclude — invisible to git status and diffs.\n`) + "  Remember: a local journal has NO backup — this folder is the only copy.\n  Reverse anytime: whydone publish\n");
 		}
 	});
@@ -10847,23 +10884,26 @@ var init_publish = __esmMin((() => {
 				process.exit(1);
 				return;
 			}
+			const withBlock = [];
+			for (const file of INSTRUCTION_FILES) if (await hasMarkerBlock(path.resolve(cwd, file))) withBlock.push(file);
+			const blockFiles = withBlock.length > 0 ? withBlock : ["CLAUDE.md"];
 			if (args["dry-run"]) {
 				process.stdout.write(bold("whydone publish dry-run plan:\n"));
-				process.stdout.write(dim(`  [update] .git/info/exclude  (- ${JOURNAL_DIR}/, - CLAUDE.md)\n`));
-				process.stdout.write(dim("  [create/update] CLAUDE.md  (marker block ensured)\n"));
+				process.stdout.write(dim(`  [update] .git/info/exclude  (- ${JOURNAL_DIR}/, ${INSTRUCTION_FILES.map((f) => `- ${f}`).join(", ")})\n`));
+				for (const file of blockFiles) process.stdout.write(dim(`  [create/update] ${file}  (marker block ensured)\n`));
 				process.stdout.write(dim(`  [update] ${JOURNAL_DIR}/config.json  (storage: committed)\n`));
 				return;
 			}
-			await removeExcluded(cwd, [`${JOURNAL_DIR}/`, "CLAUDE.md"]);
+			await removeExcluded(cwd, [`${JOURNAL_DIR}/`, ...INSTRUCTION_FILES]);
 			const indexPath = toPosixPath(path.relative(cwd, path.join(journalDir, "INDEX.md")));
-			await patchClaudeMd(path.resolve(cwd, "CLAUDE.md"), indexPath, "project");
+			for (const file of blockFiles) await patchClaudeMd(path.resolve(cwd, file), indexPath, "project", hostForInstructionFile(file));
 			const configWasInvalid = existsSync(path.join(journalDir, "config.json")) && await readConfigIfValid(journalDir) === null;
 			const { mode } = await readConfig(journalDir);
 			await writeConfigMode(journalDir, mode, "committed");
 			if (configWasInvalid) process.stderr.write(`warn: ${JOURNAL_DIR}/config.json was invalid — rewritten with mode ${mode}\n`);
 			if (!args.quiet) process.stdout.write(bold("whydone publish") + ` complete — the journal is COMMITTED-storage now
-  ${JOURNAL_DIR}/ and CLAUDE.md are visible to git again.\n  Ship it to the team:
-    git add ${JOURNAL_DIR} CLAUDE.md && git commit -m "chore: publish whydone journal"\n`);
+  ${JOURNAL_DIR}/ and ${blockFiles.join(" and ")} are visible to git again.\n  Ship it to the team:
+    git add ${JOURNAL_DIR} ${blockFiles.join(" ")} && git commit -m "chore: publish whydone journal"\n`);
 		}
 	});
 }));
@@ -10877,24 +10917,30 @@ var hook_stop_exports = /* @__PURE__ */ __exportAll({
 	buildReasonAuto: () => buildReasonAuto,
 	buildSummary: () => buildSummary,
 	decideStop: () => decideStop,
-	default: () => hook_stop_default
+	default: () => hook_stop_default,
+	isHookHost: () => isHookHost
 });
 /** The <summary>: two integers + fixed literals ONLY (§3.7). */
 function buildSummary(commitCount, dirtyCount) {
 	return `${commitCount} unlogged commit(s) and ${dirtyCount} changed file(s) since the last journal entry`;
 }
+function isHookHost(value) {
+	return value === "claude" || value === "codex";
+}
+/** The sentence that tells the agent to start the log skill, per host. */
+function invokeLine(host) {
+	return host === "codex" ? "Use the whydone \"log\" skill now." : "Invoke the \"log\" skill now (Skill tool).";
+}
 /** REASON_ASK (§3.7, exact). */
-function buildReasonAsk(summary) {
-	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "ask".\nInvoke the "log" skill now (Skill tool). Follow it exactly: draft the entry, show the user
-the byte-exact preview, and ask the standard confirm question in the user's language —
+function buildReasonAsk(summary, host = "claude") {
+	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "ask".\n${invokeLine(host)} Follow it exactly: draft the entry, show the user\nthe byte-exact preview, and ask the standard confirm question in the user's language —
 never write without their explicit confirmation. If the user declines, accept that and do
 not offer again this session. If the remaining work is trivial or purely conversational,
 you may instead tell the user in one line that nothing seems worth logging.`;
 }
 /** REASON_AUTO (§3.7, exact). */
-function buildReasonAuto(summary) {
-	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "auto" (user-configured in\n.whydone/config.json). Invoke the "log" skill now (Skill tool). Auto mode per the skill's
-STEP 7: write the entry and update the index SILENTLY — no preview, no confirmation, no
+function buildReasonAuto(summary, host = "claude") {
+	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "auto" (user-configured in\n.whydone/config.json). ${invokeLine(host)} Auto mode per the skill's\nSTEP 7: write the entry and update the index SILENTLY — no preview, no confirmation, no
 report, and no closing remark about the journal. It never asks: if this session already
 wrote an entry and it is still uncommitted, rewrite that same file; if nothing new happened,
 write nothing and say nothing.`;
@@ -10928,9 +10974,10 @@ function decideStop(input, ctx) {
 		}
 	}
 	const summary = buildSummary(commits.length, dirty.length);
+	const host = ctx.host ?? "claude";
 	return {
 		block: true,
-		reason: ctx.mode === "auto" ? buildReasonAuto(summary) : buildReasonAsk(summary),
+		reason: ctx.mode === "auto" ? buildReasonAuto(summary, host) : buildReasonAsk(summary, host),
 		newState: {
 			stateVersion: 1,
 			lastNudge: {
@@ -11120,7 +11167,7 @@ function readStdin(timeoutMs) {
 		});
 	});
 }
-async function runStop() {
+async function runStop(host) {
 	const raw = await readStdin(STDIN_TIMEOUT_MS);
 	if (raw.trim() === "") return;
 	let parsed;
@@ -11135,7 +11182,8 @@ async function runStop() {
 		sessionId: typeof obj.session_id === "string" ? obj.session_id : "",
 		stopHookActive: obj.stop_hook_active === true
 	};
-	const projectDir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+	const codexCwd = host === "codex" && typeof obj.cwd === "string" && obj.cwd !== "" ? obj.cwd : void 0;
+	const projectDir = process.env.CLAUDE_PROJECT_DIR ?? codexCwd ?? process.cwd();
 	const journalDir = path.join(projectDir, JOURNAL_DIR);
 	const journalDirExists = existsSync(journalDir);
 	if (!journalDirExists) return;
@@ -11147,7 +11195,8 @@ async function runStop() {
 		entryCount: countEntries(journalDir),
 		git: gatherGitFacts(projectDir),
 		state: readStateFile(projectDir),
-		now: /* @__PURE__ */ new Date()
+		now: /* @__PURE__ */ new Date(),
+		host
 	}), {
 		writeState: (state) => writeStateFile(projectDir, state),
 		emit: (line) => writeFileSync(1, line + "\n")
@@ -11169,11 +11218,15 @@ var init_hook_stop = __esmMin((() => {
 	hook_stop_default = defineCommand({
 		meta: {
 			name: "stop",
-			description: "Internal: Claude Code Stop-hook handler (reads hook JSON on stdin)"
+			description: "Internal: Stop-hook handler for Claude Code and Codex (reads hook JSON on stdin)"
 		},
-		async run() {
+		args: { host: {
+			type: "string",
+			description: "Agent running the hook: claude (default) or codex"
+		} },
+		async run({ args }) {
 			try {
-				await runStop();
+				await runStop(isHookHost(args.host) ? args.host : "claude");
 			} catch (err) {
 				if (process.env.WHYDONE_HOOK_DEBUG === "1") try {
 					process.stderr.write(String(err) + "\n");

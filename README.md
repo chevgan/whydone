@@ -117,6 +117,21 @@ Then start a new session. `claude plugin list` shows what's installed.
 
 </details>
 
+### Codex (OpenAI)
+
+The same plugin also works in Codex: the Codex CLI and Codex in the ChatGPT desktop app. Add this repository as a plugin marketplace and install from it:
+
+```bash
+codex plugin marketplace add chevgan/whydone
+codex plugin add whydone@whydone
+```
+
+Then start a new Codex session. The skills are `whydone:log` and `whydone:recall`. Mention them with `$` or pick them in `/skills`, or just ask, for example "log what we did in this session". They work the same as in Claude Code and use the same `.whydone/` journal, so a repo can be shared by people on both tools.
+
+The Stop hook is included too. Codex runs plugin hooks only after you approve them: open `/hooks` in the CLI (or **Settings > Hooks** in the desktop app) and trust the whydone hook. Until then everything works, you just don't get the reminder.
+
+The first `log` run in a repo sets up `.whydone/` the same way as in Claude Code. The short whydone note for the agent goes into `AGENTS.md`, the file Codex reads, instead of `CLAUDE.md`. If your team uses both tools, the project can have the note in both files; `npx whydone init --journal-only --agent codex` adds the `AGENTS.md` one to an existing journal.
+
 ### Alternative: npm devDependency (Node projects, teams, CI)
 
 ```bash
@@ -300,6 +315,7 @@ The skills do the AI work; the CLI does everything deterministic. All commands a
 | `--language <tag>` | Language of the entry prose `/log` writes (`en`, `ru`, `pt-BR`); recorded in `config.json` as team policy ([details](#journal-language)) |
 | `--yes` | Accept the recommended setup non-interactively: ask mode + hook |
 | `--journal-only` | Scaffold only `.whydone/` + the CLAUDE.md marker — no skills, lock, or hook (the plugin channel provides those; `/whydone:log` offers this on first run) |
+| `--agent <claude\|codex>` | With `--journal-only`: `codex` puts the marker block in `AGENTS.md` instead of `CLAUDE.md` (the Codex plugin's `log` skill passes it) |
 | `--local` | Private mode: hide the journal from git via `.git/info/exclude`, record `storage: local` ([details](#private-mode-a-local-only-journal)) |
 | `--no-hook` | Never touch any settings file, regardless of mode |
 | `--force` | Reinstall over an existing install |
@@ -372,7 +388,7 @@ With the default committed storage, `.whydone/` is committed — in public repos
 
 ## Privacy and data
 
-whydone collects nothing and sends nothing. There is no telemetry, no analytics, no account and no network access — the CLI is one self-contained file with zero runtime dependencies, and the Stop hook only reads git state. Everything whydone writes lands in the repository it runs in: journal entries (previewed and confirmed in `ask` mode, written silently only in the opt-in `auto` mode), the generated index, and one small hook-state file under `.whydone/.cache/`. Entries are Claude's short prose summary of what was done and why, never a transcript. The skills run inside your own Claude Code session, so what they read and write passes through the model exactly like any file you open there — whydone adds no channel of its own. The full statement is in [PRIVACY.md](PRIVACY.md).
+whydone collects nothing and sends nothing. There is no telemetry, no analytics, no account and no network access — the CLI is one self-contained file with zero runtime dependencies, and the Stop hook only reads git state. Everything whydone writes lands in the repository it runs in: journal entries (previewed and confirmed in `ask` mode, written silently only in the opt-in `auto` mode), the generated index, and one small hook-state file under `.whydone/.cache/`. Entries are Claude's short prose summary of what was done and why, never a transcript. The skills run inside your own Claude Code session, so what they read and write passes through the model exactly like any file you open there — whydone adds no channel of its own. The full statement is in [PRIVACY.md](PRIVACY.md), and the terms of use are in [TERMS.md](TERMS.md).
 
 ## License
 
