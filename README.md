@@ -130,7 +130,7 @@ Then start a new Codex session. The skills are `whydone:log` and `whydone:recall
 
 The Stop hook is included too. Codex runs plugin hooks only after you approve them: open `/hooks` in the CLI (or **Settings > Hooks** in the desktop app) and trust the whydone hook. Until then everything works, you just don't get the reminder.
 
-One difference: the first `log` run scaffolds `.whydone/` the same way and adds the whydone block to `CLAUDE.md`. Codex reads `AGENTS.md`, not `CLAUDE.md`, so if nobody on the project uses Claude Code you can delete that block.
+The first `log` run in a repo sets up `.whydone/` the same way as in Claude Code. The short whydone note for the agent goes into `AGENTS.md`, the file Codex reads, instead of `CLAUDE.md`. If your team uses both tools, the project can have the note in both files; `npx whydone init --journal-only --agent codex` adds the `AGENTS.md` one to an existing journal.
 
 ### Alternative: npm devDependency (Node projects, teams, CI)
 
@@ -315,6 +315,7 @@ The skills do the AI work; the CLI does everything deterministic. All commands a
 | `--language <tag>` | Language of the entry prose `/log` writes (`en`, `ru`, `pt-BR`); recorded in `config.json` as team policy ([details](#journal-language)) |
 | `--yes` | Accept the recommended setup non-interactively: ask mode + hook |
 | `--journal-only` | Scaffold only `.whydone/` + the CLAUDE.md marker — no skills, lock, or hook (the plugin channel provides those; `/whydone:log` offers this on first run) |
+| `--agent <claude\|codex>` | With `--journal-only`: `codex` puts the marker block in `AGENTS.md` instead of `CLAUDE.md` (the Codex plugin's `log` skill passes it) |
 | `--local` | Private mode: hide the journal from git via `.git/info/exclude`, record `storage: local` ([details](#private-mode-a-local-only-journal)) |
 | `--no-hook` | Never touch any settings file, regardless of mode |
 | `--force` | Reinstall over an existing install |

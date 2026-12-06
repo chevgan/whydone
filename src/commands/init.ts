@@ -30,7 +30,7 @@ import pc from 'picocolors'
 
 import { JOURNAL_DIR } from '../lib/constants.js'
 import { copySkills } from '../lib/copy-skills.js'
-import { patchClaudeMd } from '../lib/marker-block.js'
+import { instructionFileFor, patchClaudeMd, type MarkerHost } from '../lib/marker-block.js'
 import { writeLockFile, toPosixPath } from '../lib/lock-file.js'
 import {
   readConfigIfValid,
@@ -114,8 +114,13 @@ export default defineCommand({
     'journal-only': {
       type: 'boolean',
       description:
-        'Scaffold only .whydone/ and the CLAUDE.md marker — no skills, no lock-file, no hook (plugin channel provides those)',
+        'Scaffold only .whydone/ and the CLAUDE.md (or, with --agent codex, AGENTS.md) marker — no skills, no lock-file, no hook (plugin channel provides those)',
       default: false,
+    },
+    agent: {
+      type: 'string',
+      description:
+        'With --journal-only: the agent the project uses — claude (default, marker block in CLAUDE.md) or codex (AGENTS.md)',
     },
     local: {
       type: 'boolean',
@@ -177,6 +182,22 @@ export default defineCommand({
       return
     }
     const languageSuffix = args.language !== undefined ? `, language: ${args.language}` : ''
+    if (args.agent !== undefined && args.agent !== 'claude' && args.agent !== 'codex') {
+      process.stderr.write('error: --agent must be claude or codex\n')
+      process.exit(1)
+      return
+    }
+    // The full init installs Claude Code skills, settings and a lock-file;
+    // only the journal-only bootstrap (what the Codex plugin runs) has a
+    // Codex variant.
+    if (args.agent === 'codex' && !args['journal-only']) {
+      process.stderr.write(
+        'error: --agent codex works only with --journal-only (the Codex plugin ships the skills and the hook)\n',
+      )
+      process.exit(1)
+      return
+    }
+    const agent: MarkerHost = args.agent === 'codex' ? 'codex' : 'claude'
 
     const cwd = process.cwd()
 
@@ -239,6 +260,9 @@ export default defineCommand({
       // Bootstrap owns config, so repair it (and say so) instead of reporting
       // a mode the broken file would never deliver.
       const jlConfigInvalid = existsSync(configPath) && jlExisting === null
+      // The agent instructions file this bootstrap writes its block into:
+      // CLAUDE.md for Claude Code, AGENTS.md for Codex.
+      const jlFile = instructionFileFor(agent)
       const jlMode: WhydoneMode =
         args.mode !== undefined && isWhydoneMode(args.mode) ? args.mode : jlExisting?.mode ?? 'ask'
 
@@ -246,7 +270,7 @@ export default defineCommand({
         process.stdout.write(bold('whydone init --journal-only dry-run plan:\n'))
         process.stdout.write(green('  [create]') + ' ' + dim(path.relative(cwd, journalDir) + '/\n'))
         process.stdout.write(green('  [create]') + ' ' + dim(indexPath + ' (seed, skipped if present)\n'))
-        process.stdout.write(green('  [create/update]') + ' ' + dim('CLAUDE.md (marker block)\n'))
+        process.stdout.write(green('  [create/update]') + ' ' + dim(`${jlFile} (marker block)\n`))
         process.stdout.write(green('  [create]') + ' ' + dim(`${JOURNAL_DIR}/config.json (mode: ${jlMode}${languageSuffix})\n`))
         process.stdout.write(green('  [create]') + ' ' + dim(`${JOURNAL_DIR}/.cache/.gitignore\n`))
         if (args.local) {
@@ -265,7 +289,7 @@ export default defineCommand({
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
       }
-      await patchClaudeMd(claudeMdPath, indexPath, 'project')
+      await patchClaudeMd(path.resolve(cwd, jlFile), indexPath, 'project', agent)
       // Same create-or-explicit-update rule as the full init — an existing
       // VALID committed mode is only rewritten when --mode was passed this
       // run — plus the invalid-config repair case above and an explicit
@@ -291,18 +315,18 @@ export default defineCommand({
       let jlClaudeMdVisible = false
       if (args.local) {
         const toExclude = [`${JOURNAL_DIR}/`]
-        const claudeMdTracked = isTracked(cwd, 'CLAUDE.md')
-        if (!claudeMdTracked) toExclude.push('CLAUDE.md')
+        const claudeMdTracked = isTracked(cwd, jlFile)
+        if (!claudeMdTracked) toExclude.push(jlFile)
         const wrote = await ensureExcluded(cwd, toExclude)
         jlNoGit = !wrote
         jlClaudeMdVisible = wrote && claudeMdTracked
         // Warning, not info: --quiet must never silence it — the user is about
-        // to have a visible CLAUDE.md diff that names the journal.
+        // to have a visible CLAUDE.md / AGENTS.md diff that names the journal.
         if (jlClaudeMdVisible) {
           process.stderr.write(
             yellow('warn') +
-              ': CLAUDE.md is tracked by git — the whydone marker block in it shows up in git status.\n' +
-              '      Do not commit that change (`git restore CLAUDE.md` removes it; `whydone hide`/`publish` manage it).\n',
+              `: ${jlFile} is tracked by git — the whydone marker block in it shows up in git status.\n` +
+              `      Do not commit that change (\`git restore ${jlFile}\` removes it; \`whydone hide\`/\`publish\` manage it).\n`,
           )
         }
       }
@@ -327,14 +351,14 @@ export default defineCommand({
             ? '  Storage:      local (no git repo here — nothing was excluded; the journal is machine-only)\n'
             : `  Storage:      LOCAL-ONLY — hidden via .git/info/exclude, never committed, no backup.\n` +
               '                Make it a committed team journal later: whydone publish\n'
-          : '  Commit the shared parts: git add ' + JOURNAL_DIR + ' CLAUDE.md\n'
+          : `  Commit the shared parts: git add ${JOURNAL_DIR} ${jlFile}\n`
         process.stdout.write(
           bold('whydone init --journal-only') +
             ' complete\n' +
             `  Journal dir:  ${dim(path.relative(cwd, journalDir) + '/')}\n` +
             `  Mode:         ${jlModeLine}\n` +
             jlLanguageLine +
-            '  CLAUDE.md:    marker block added/refreshed\n' +
+            `  ${jlFile}:    marker block added/refreshed\n` +
             '  Skipped:      skills, lock-file, Stop hook — the plugin ships them;\n' +
             '                on the npm channel run `npx whydone init` for the full setup\n' +
             '\n' +

@@ -19,6 +19,7 @@ import pc from 'picocolors'
 import { JOURNAL_DIR } from '../lib/constants.js'
 import { readConfig, readConfigIfValid, writeConfigMode, CONFIG_BASENAME } from '../lib/config.js'
 import { ensureExcluded, isTracked, resolveExcludePath } from '../lib/git-exclude.js'
+import { hasMarkerBlock } from '../lib/marker-block.js'
 
 export default defineCommand({
   meta: {
@@ -63,9 +64,13 @@ export default defineCommand({
       return
     }
 
-    const claudeMdTracked = !noGit && isTracked(cwd, 'CLAUDE.md')
+    // CLAUDE.md as always; AGENTS.md only where whydone put its block there
+    // (a Codex project) — never a user's own AGENTS.md without one.
+    const instructionFiles = ['CLAUDE.md']
+    if (await hasMarkerBlock(path.resolve(cwd, 'AGENTS.md'))) instructionFiles.push('AGENTS.md')
+    const trackedFiles = noGit ? [] : instructionFiles.filter((f) => isTracked(cwd, f))
     const toExclude = [`${JOURNAL_DIR}/`]
-    if (!noGit && !claudeMdTracked) toExclude.push('CLAUDE.md')
+    if (!noGit) toExclude.push(...instructionFiles.filter((f) => !trackedFiles.includes(f)))
 
     if (args['dry-run']) {
       process.stdout.write(bold('whydone hide dry-run plan:\n'))
@@ -90,11 +95,11 @@ export default defineCommand({
       )
     }
 
-    if (claudeMdTracked) {
+    for (const file of trackedFiles) {
       process.stderr.write(
         yellow('warn') +
-          ': CLAUDE.md is tracked by git — the whydone marker block in it shows up in git status.\n' +
-          '      Do not commit that change (`git restore CLAUDE.md` removes it).\n',
+          `: ${file} is tracked by git — the whydone marker block in it shows up in git status.\n` +
+          `      Do not commit that change (\`git restore ${file}\` removes it).\n`,
       )
     }
     if (!args.quiet) {

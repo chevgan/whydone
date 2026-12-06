@@ -106,6 +106,13 @@ describe('generated Codex skills (codex/skills/)', () => {
     })
   }
 
+  it('the Codex log skill bootstraps the journal with --agent codex (AGENTS.md)', () => {
+    const built = readText('codex/skills/log/SKILL.md')
+    expect(built).toContain('`<CLI> init --journal-only --agent codex --mode <mode>`')
+    expect(built).toContain('`<CLI> init --journal-only --agent codex --local --mode <mode>`')
+    expect(built).not.toMatch(/init --journal-only (?!--agent codex)/)
+  })
+
   it('a template edit that breaks a conversion rule fails the build', () => {
     const source = readText('templates/skills/log/SKILL.md').replace('(one AskUserQuestion call with both; offer cancel)', '(AskUserQuestion)')
     expect(() => convertSkill('log', source)).toThrow()

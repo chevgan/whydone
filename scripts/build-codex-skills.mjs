@@ -56,6 +56,13 @@ const RULES = {
     ],
     ['(skip on unsubstituted placeholder)', '(skip when that file does not exist)', 1],
     ['(one AskUserQuestion call with both; offer cancel)', '(one message with both questions; offer cancel)', 1],
+    // Codex reads AGENTS.md: the bootstrap writes the whydone block there.
+    ['`<CLI> init --journal-only ', '`<CLI> init --journal-only --agent codex ', 2],
+    [
+      'tell the user to run `npx whydone init` first.',
+      'tell the user to run `npx whydone init --journal-only --agent codex` first.',
+      1,
+    ],
     ['recommended: Claude drafts an entry', 'recommended: the agent drafts an entry', 1],
     ['(entries only when you invoke /log)', '(entries only when you ask for one)', 1],
     ["(e.g. /log, 'запиши в журнал')", "(e.g. 'log this session', 'запиши в журнал')", 1],
