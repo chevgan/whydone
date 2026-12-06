@@ -3,7 +3,7 @@ name: log
 description: "Record a whydone work-journal entry. Invoke ONLY when (a) the user explicitly asks to log/record the session (e.g. /log, 'запиши в журнал'), or (b) a whydone Stop hook message beginning 'whydone: unlogged work detected' instructs you to. Never invoke on your own initiative outside those two triggers."
 disable-model-invocation: false
 argument-hint: "[optional focus, or 'quick' for a minimal entry]"
-allowed-tools: Read, Write, Bash(cd:*), Bash(git rev-parse:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git ls-files:*), Bash(node "${CLAUDE_PLUGIN_ROOT}/cli/whydone.mjs":*), Bash(npx --no-install whydone:*), Bash(node_modules/.bin/whydone:*), Bash(ls:*)
+allowed-tools: Read, Write, Bash(git rev-parse:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git ls-files:*), Bash(node "${CLAUDE_PLUGIN_ROOT}/cli/whydone.mjs":*), Bash(npx --no-install whydone:*), Bash(node_modules/.bin/whydone:*), Bash(ls:*)
 ---
 
 You are writing one journal entry for the work just completed in THIS session. Facts come from git; reasoning comes from the conversation. Never mix the two sources.
@@ -21,7 +21,7 @@ Plain `npx whydone` (network fetch / install prompt mid-skill) is forbidden. If 
 ## STEP 0 — Preflight
 
 - Run `git rev-parse --show-toplevel` → ROOT. If it fails: ROOT = current directory, set NO_GIT.
-- Run all later commands from ROOT (the CLI's path-traversal guard requires the cwd at or above `.whydone/`). If the session cwd is a subdirectory of ROOT, prefix each git/CLI command with `cd "$ROOT" && ` (cd is pre-approved) — do not rely on a persistent directory change.
+- Run all later commands from ROOT (the CLI's path-traversal guard requires the cwd at or above `.whydone/`). If the session cwd is a subdirectory of ROOT, prefix each git/CLI command with `cd "$ROOT" && ` (not pre-approved, so Claude Code asks the user first) — do not rely on a persistent directory change.
 - If `ROOT/.whydone/` does not exist: resolve the CLI by probing the chain above with the harmless `<CLI> --version` (first chain position that prints a version wins — never probe with a writing command). If a CLI resolved, tell the user there is no journal here yet and ask TWO explicit questions in a single prompt (one AskUserQuestion call with both; offer cancel):
   1. STORAGE — `committed` (ordinary repo files, teammates and CI see the journal) or `local` (hidden from git via `.git/info/exclude`, this machine only, no backup);
   2. MODE — `ask` (recommended: Claude drafts an entry after substantive work and asks before writing) / `auto` (writes without the confirm question; you review the file) / `manual` (entries only when you invoke /log).

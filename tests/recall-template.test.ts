@@ -67,6 +67,11 @@ describe('recall SKILL.md — frontmatter', () => {
     expect(tools).not.toContain('Bash(npx whydone:*)')
   })
 
+  it('allowed-tools never pre-approves cd (a cd:* rule would cover any command chained after it)', () => {
+    const allowedTools = parsed.data['allowed-tools'] as string
+    expect(allowedTools).not.toContain('Bash(cd')
+  })
+
   it('allowed-tools uses the Tool(prefix:*) colon form, not the space form', () => {
     const allowedTools = parsed.data['allowed-tools'] as string
     expect(allowedTools).toContain('recall:*')
