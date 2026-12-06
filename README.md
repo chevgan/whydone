@@ -117,6 +117,21 @@ Then start a new session. `claude plugin list` shows what's installed.
 
 </details>
 
+### Codex (OpenAI)
+
+The same plugin also works in Codex: the Codex CLI and Codex in the ChatGPT desktop app. Add this repository as a plugin marketplace and install from it:
+
+```bash
+codex plugin marketplace add chevgan/whydone
+codex plugin add whydone@whydone
+```
+
+Then start a new Codex session. The skills are `whydone:log` and `whydone:recall`. Mention them with `$` or pick them in `/skills`, or just ask, for example "log what we did in this session". They work the same as in Claude Code and use the same `.whydone/` journal, so a repo can be shared by people on both tools.
+
+The Stop hook is included too. Codex runs plugin hooks only after you approve them: open `/hooks` in the CLI (or **Settings > Hooks** in the desktop app) and trust the whydone hook. Until then everything works, you just don't get the reminder.
+
+One difference: the first `log` run scaffolds `.whydone/` the same way and adds the whydone block to `CLAUDE.md`. Codex reads `AGENTS.md`, not `CLAUDE.md`, so if nobody on the project uses Claude Code you can delete that block.
+
 ### Alternative: npm devDependency (Node projects, teams, CI)
 
 ```bash

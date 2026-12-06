@@ -10877,24 +10877,30 @@ var hook_stop_exports = /* @__PURE__ */ __exportAll({
 	buildReasonAuto: () => buildReasonAuto,
 	buildSummary: () => buildSummary,
 	decideStop: () => decideStop,
-	default: () => hook_stop_default
+	default: () => hook_stop_default,
+	isHookHost: () => isHookHost
 });
 /** The <summary>: two integers + fixed literals ONLY (§3.7). */
 function buildSummary(commitCount, dirtyCount) {
 	return `${commitCount} unlogged commit(s) and ${dirtyCount} changed file(s) since the last journal entry`;
 }
+function isHookHost(value) {
+	return value === "claude" || value === "codex";
+}
+/** The sentence that tells the agent to start the log skill, per host. */
+function invokeLine(host) {
+	return host === "codex" ? "Use the whydone \"log\" skill now." : "Invoke the \"log\" skill now (Skill tool).";
+}
 /** REASON_ASK (§3.7, exact). */
-function buildReasonAsk(summary) {
-	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "ask".\nInvoke the "log" skill now (Skill tool). Follow it exactly: draft the entry, show the user
-the byte-exact preview, and ask the standard confirm question in the user's language —
+function buildReasonAsk(summary, host = "claude") {
+	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "ask".\n${invokeLine(host)} Follow it exactly: draft the entry, show the user\nthe byte-exact preview, and ask the standard confirm question in the user's language —
 never write without their explicit confirmation. If the user declines, accept that and do
 not offer again this session. If the remaining work is trivial or purely conversational,
 you may instead tell the user in one line that nothing seems worth logging.`;
 }
 /** REASON_AUTO (§3.7, exact). */
-function buildReasonAuto(summary) {
-	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "auto" (user-configured in\n.whydone/config.json). Invoke the "log" skill now (Skill tool). Auto mode per the skill's
-STEP 7: write the entry and update the index SILENTLY — no preview, no confirmation, no
+function buildReasonAuto(summary, host = "claude") {
+	return `${NUDGE_PREFIX} — ${summary}. Journal mode is "auto" (user-configured in\n.whydone/config.json). ${invokeLine(host)} Auto mode per the skill's\nSTEP 7: write the entry and update the index SILENTLY — no preview, no confirmation, no
 report, and no closing remark about the journal. It never asks: if this session already
 wrote an entry and it is still uncommitted, rewrite that same file; if nothing new happened,
 write nothing and say nothing.`;
@@ -10928,9 +10934,10 @@ function decideStop(input, ctx) {
 		}
 	}
 	const summary = buildSummary(commits.length, dirty.length);
+	const host = ctx.host ?? "claude";
 	return {
 		block: true,
-		reason: ctx.mode === "auto" ? buildReasonAuto(summary) : buildReasonAsk(summary),
+		reason: ctx.mode === "auto" ? buildReasonAuto(summary, host) : buildReasonAsk(summary, host),
 		newState: {
 			stateVersion: 1,
 			lastNudge: {
@@ -11120,7 +11127,7 @@ function readStdin(timeoutMs) {
 		});
 	});
 }
-async function runStop() {
+async function runStop(host) {
 	const raw = await readStdin(STDIN_TIMEOUT_MS);
 	if (raw.trim() === "") return;
 	let parsed;
@@ -11135,7 +11142,8 @@ async function runStop() {
 		sessionId: typeof obj.session_id === "string" ? obj.session_id : "",
 		stopHookActive: obj.stop_hook_active === true
 	};
-	const projectDir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+	const codexCwd = host === "codex" && typeof obj.cwd === "string" && obj.cwd !== "" ? obj.cwd : void 0;
+	const projectDir = process.env.CLAUDE_PROJECT_DIR ?? codexCwd ?? process.cwd();
 	const journalDir = path.join(projectDir, JOURNAL_DIR);
 	const journalDirExists = existsSync(journalDir);
 	if (!journalDirExists) return;
@@ -11147,7 +11155,8 @@ async function runStop() {
 		entryCount: countEntries(journalDir),
 		git: gatherGitFacts(projectDir),
 		state: readStateFile(projectDir),
-		now: /* @__PURE__ */ new Date()
+		now: /* @__PURE__ */ new Date(),
+		host
 	}), {
 		writeState: (state) => writeStateFile(projectDir, state),
 		emit: (line) => writeFileSync(1, line + "\n")
@@ -11169,11 +11178,15 @@ var init_hook_stop = __esmMin((() => {
 	hook_stop_default = defineCommand({
 		meta: {
 			name: "stop",
-			description: "Internal: Claude Code Stop-hook handler (reads hook JSON on stdin)"
+			description: "Internal: Stop-hook handler for Claude Code and Codex (reads hook JSON on stdin)"
 		},
-		async run() {
+		args: { host: {
+			type: "string",
+			description: "Agent running the hook: claude (default) or codex"
+		} },
+		async run({ args }) {
 			try {
-				await runStop();
+				await runStop(isHookHost(args.host) ? args.host : "claude");
 			} catch (err) {
 				if (process.env.WHYDONE_HOOK_DEBUG === "1") try {
 					process.stderr.write(String(err) + "\n");

@@ -15,6 +15,7 @@ import { NUDGE_PREFIX, buildReasonAsk, buildReasonAuto, buildSummary } from '../
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const LOG_SKILL = path.resolve(__dirname, '..', 'templates', 'skills', 'log', 'SKILL.md')
+const CODEX_LOG_SKILL = path.resolve(__dirname, '..', 'codex', 'skills', 'log', 'SKILL.md')
 
 describe('hook ↔ /log nudge handshake', () => {
   it('the log skill description contains the exported NUDGE_PREFIX literal', async () => {
@@ -26,5 +27,16 @@ describe('hook ↔ /log nudge handshake', () => {
     const summary = buildSummary(1, 2)
     expect(buildReasonAsk(summary).startsWith(NUDGE_PREFIX)).toBe(true)
     expect(buildReasonAuto(summary).startsWith(NUDGE_PREFIX)).toBe(true)
+  })
+
+  it('the Codex log skill description carries the same NUDGE_PREFIX literal', async () => {
+    const skill = await readFile(CODEX_LOG_SKILL, 'utf-8')
+    expect(skill).toContain(NUDGE_PREFIX)
+  })
+
+  it('Codex reason texts start with NUDGE_PREFIX too', () => {
+    const summary = buildSummary(1, 2)
+    expect(buildReasonAsk(summary, 'codex').startsWith(NUDGE_PREFIX)).toBe(true)
+    expect(buildReasonAuto(summary, 'codex').startsWith(NUDGE_PREFIX)).toBe(true)
   })
 })

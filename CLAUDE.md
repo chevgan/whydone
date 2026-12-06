@@ -9,6 +9,7 @@
   - `/recall` (`/whydone:recall` via plugin) — ranks and loads relevant past entries; auto-invocable.
 - **Eight CLI commands** (citty, entry point `src/cli.ts`): `init`, `index`, `validate`, `recall`, `update`, `uninstall`, `hide`, `publish`.
 - **Plugin channel (primary)**: `.claude-plugin/` manifests serve `templates/skills/`, `hooks/hooks.json` ships the Stop hook, and `cli/whydone.mjs` is the vendored self-contained CLI (committed build artifact, synced from `dist/cli.js` by `scripts/sync-plugin-cli.mjs`; CI fails on drift). Per-project bootstrap for plugin users: `init --journal-only`.
+- **Codex channel**: `.codex-plugin/plugin.json` serves `codex/skills/` (generated from `templates/skills/` by `scripts/build-codex-skills.mjs`: Claude-only text swapped for host-neutral text; committed; CI fails on drift) and `codex/hooks.json` (same vendored CLI, `hook stop --host codex`). `.agents/plugins/marketplace.json` is the Codex repo marketplace. The Claude plugin stays at the repo root (directory listing), so never add a root `skills/` folder: Claude Code would load it.
 
 ## Layout
 
@@ -19,6 +20,8 @@ src/lib/              — copy-skills, marker-block (CLAUDE.md patching), lock-f
                         git-exclude (.git/info/exclude for storage: local),
                         entry parsing/validation, rank-entries (recall scoring)
 templates/skills/     — log/SKILL.md, recall/SKILL.md (single source of truth)
+codex/skills/         — Codex copies of the skills (generated, never edit by hand)
+codex/hooks.json      — Codex plugin Stop hook
 cli/whydone.mjs       — vendored plugin CLI (committed; regenerate via npm run build, never edit)
 hooks/hooks.json      — plugin Stop hook (invokes the vendored CLI)
 tests/                — vitest, memfs-backed
