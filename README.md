@@ -388,7 +388,7 @@ With the default committed storage, `.whydone/` is committed — in public repos
 
 ## Privacy and data
 
-whydone collects nothing and sends nothing. There is no telemetry, no analytics, no account and no network access — the CLI is one self-contained file with zero runtime dependencies, and the Stop hook only reads git state. Everything whydone writes lands in the repository it runs in: journal entries (previewed and confirmed in `ask` mode, written silently only in the opt-in `auto` mode), the generated index, and one small hook-state file under `.whydone/.cache/`. Entries are Claude's short prose summary of what was done and why, never a transcript. The skills run inside your own Claude Code session, so what they read and write passes through the model exactly like any file you open there — whydone adds no channel of its own. The full statement is in [PRIVACY.md](PRIVACY.md).
+whydone collects nothing and sends nothing. There is no telemetry, no analytics, no account and no network access — the CLI is one self-contained file with zero runtime dependencies, and the Stop hook only reads git state. Everything whydone writes lands in the repository it runs in: journal entries (previewed and confirmed in `ask` mode, written silently only in the opt-in `auto` mode), the generated index, and one small hook-state file under `.whydone/.cache/`. Entries are Claude's short prose summary of what was done and why, never a transcript. The skills run inside your own Claude Code session, so what they read and write passes through the model exactly like any file you open there — whydone adds no channel of its own. The full statement is in [PRIVACY.md](PRIVACY.md), and the terms of use are in [TERMS.md](TERMS.md).
 
 ## License
 

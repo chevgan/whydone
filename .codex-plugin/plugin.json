@@ -22,6 +22,7 @@
     "websiteURL": "https://github.com/chevgan/whydone",
     "supportURL": "https://github.com/chevgan/whydone/issues",
     "privacyPolicyURL": "https://github.com/chevgan/whydone/blob/main/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/chevgan/whydone/blob/main/TERMS.md",
     "defaultPrompt": [
       "Log what we did in this session and why.",
       "What did we already decide about this part of the code?"
