@@ -1,6 +1,6 @@
 {
   "name": "whydone",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Repo-committed decision log for AI agents. The log skill records what was done and why, the recall skill loads it back. ADR × worklog, lives in your repo, survives git clone.",
   "author": {
     "name": "Danil Chevgan",
