@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/whydone-icon.svg" alt="whydone logo" width="128">
+</p>
+
 # 📓 whydone — Done. And why.
 
 <p align="center">
@@ -18,6 +22,7 @@
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%E2%89%A520.19-brightgreen?style=for-the-badge&logo=node.js&logoColor=white" alt="Node >= 20.19"></a>
   <a href="https://www.npmjs.com/package/whydone"><img src="https://img.shields.io/npm/v/whydone?style=for-the-badge&logo=npm&logoColor=white&color=CB3837" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge" alt="MIT License"></a>
+  <a href="https://claude.ai/customize/plugins"><img src="https://img.shields.io/badge/Claude-plugin_directory-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="In the Claude plugin directory"></a>
 </p>
 
 <p align="center">
@@ -70,7 +75,11 @@ In `ask` and `auto` modes, whydone can offer or write the entry when substantive
 
 Install the Claude Code plugin once. It works in every repo you open, in any language, with no npm project required.
 
-Run inside a Claude Code terminal session:
+whydone is in Anthropic's Claude plugin directory. You can install it from there or straight from this repository.
+
+**From the directory.** Open [Plugins](https://claude.ai/customize/plugins) on claude.ai or in the Claude desktop app, search for `whydone` and click **Add**. The plugin is saved to your Claude account, and Claude Code loads it as `whydone@synced` the next time you start a session signed in to that account. In a session that is already open, run `/reload-plugins`.
+
+**From this repository.** Run inside a Claude Code terminal session:
 
 ```text
 /plugin marketplace add chevgan/whydone
