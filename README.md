@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/whydone-icon.svg" alt="whydone logo" width="128">
+</p>
+
 # 📓 whydone — Done. And why.
 
 <p align="center">
