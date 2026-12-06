@@ -301,7 +301,7 @@ describe('recall command', () => {
       slug: 'good',
       task: 'Good entry',
     })
-    // A frontmatter "language" of js made gray-matter (dropped in v1.4) eval()
+    // A frontmatter "language" of js made gray-matter (dropped in v1.4) run `eval` on
     // the block. The payload sets a global AND returns a perfectly valid-looking
     // entry, so a successful parse would even rank it as a normal result.
     await writeFile(
