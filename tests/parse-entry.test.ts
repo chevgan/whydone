@@ -242,7 +242,7 @@ describe('parseEntry — _stem extraction', () => {
 
 describe('parseEntry — frontmatter is YAML only (no language suffix, no eval)', () => {
   // gray-matter (dropped in v1.4) picked a parser from the language after the
-  // opening delimiter and its javascript engine was a direct eval(): a `---js`
+  // opening delimiter and its javascript engine was a direct `eval` call: a `---js`
   // entry executed inside validate/index/recall (v1.3 audit). The splitter
   // never evaluates anything — the probe below must stay unset forever.
   const PROBE = '__whydoneFrontmatterEvalProbe'

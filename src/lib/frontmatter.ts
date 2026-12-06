@@ -5,7 +5,7 @@ import { load } from 'js-yaml'
  *
  * Why not gray-matter: it selected a parser from a "language" written after
  * the opening delimiter (`---js`, `---json`), and its JavaScript engine was a
- * direct eval(). v1.3.1 neutralized that through an engines override, but the
+ * direct `eval` call. v1.3.1 neutralized that through an engines override, but the
  * eval stayed in the bundle for every scanner to flag, on top of a js-yaml 3
  * line that only gray-matter still pinned. The contract only ever needed YAML
  * between two `---` lines (SCHEMA.md §Frontmatter Fields) — forty lines of
