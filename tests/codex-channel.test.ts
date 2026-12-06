@@ -113,6 +113,13 @@ describe('generated Codex skills (codex/skills/)', () => {
     expect(built).not.toMatch(/init --journal-only (?!--agent codex)/)
   })
 
+  it('a CRLF checkout of the templates (Windows) converts to the same LF output', () => {
+    for (const skill of ['log', 'recall']) {
+      const source = readText(`templates/skills/${skill}/SKILL.md`).replace(/\r\n/g, '\n')
+      expect(convertSkill(skill, source.replace(/\n/g, '\r\n'))).toBe(convertSkill(skill, source))
+    }
+  })
+
   it('a template edit that breaks a conversion rule fails the build', () => {
     const source = readText('templates/skills/log/SKILL.md').replace('(one AskUserQuestion call with both; offer cancel)', '(AskUserQuestion)')
     expect(() => convertSkill('log', source)).toThrow()

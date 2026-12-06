@@ -99,7 +99,8 @@ function trimFrontmatter(skill, text) {
 }
 
 export function convertSkill(skill, source) {
-  let text = source
+  // Windows checkouts may turn LF into CRLF; the rules and the output are LF.
+  let text = source.replace(/\r\n/g, '\n')
   for (const [from, to, expected] of [...RULES.common, ...RULES[skill]]) {
     const n = countOf(text, from)
     if (expected === null ? n === 0 : n !== expected) {
