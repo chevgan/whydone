@@ -1,5 +1,51 @@
 [
   {
+    "id": "20261206-ship-whydone-as-a-codex-plugin",
+    "date": "2026-12-06",
+    "slug": "ship-whydone-as-a-codex-plugin",
+    "task": "Ship whydone as a Codex plugin from the same repo",
+    "status": "done",
+    "tags": [
+      "codex",
+      "plugin",
+      "agents-md",
+      "release"
+    ],
+    "files": [
+      ".codex-plugin/plugin.json",
+      ".agents/plugins/marketplace.json",
+      "codex/hooks.json",
+      "codex/skills/log/SKILL.md",
+      "codex/skills/recall/SKILL.md",
+      "scripts/build-codex-skills.mjs",
+      "scripts/check-versions.mjs",
+      "src/commands/hook-stop.ts",
+      "src/lib/marker-block.ts",
+      "src/commands/init.ts",
+      "src/commands/hide.ts",
+      "src/commands/publish.ts",
+      "src/commands/uninstall.ts",
+      "cli/whydone.mjs",
+      ".github/workflows/ci.yml",
+      "README.md",
+      "CLAUDE.md",
+      "CONTRIBUTING.md",
+      "package.json",
+      ".claude-plugin/plugin.json"
+    ],
+    "links": [],
+    "supersedes": [],
+    "_sections": [
+      "## What changed",
+      "## Why / decisions",
+      "## Alternatives rejected",
+      "## Gotchas / risks",
+      "## Verify-later / follow-ups"
+    ],
+    "_parseError": false,
+    "_supersededBy": []
+  },
+  {
     "id": "20260906-prepare-whydone-for-the-community-plugin-directory",
     "date": "2026-09-06",
     "slug": "prepare-whydone-for-the-community-plugin-directory",
